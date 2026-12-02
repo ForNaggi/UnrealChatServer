@@ -126,6 +126,9 @@ class ClientManager
 		/// @brief 클라이언트 소켓 배열 (크기 MAX_CLIENTS). 사용되지 않은 슬롯에는 INVALID_SOCKET.
 		std::array<SOCKET, MAX_CLIENTS> _clientSockets;
 
+		/// @brief 클라이언트 슬롯별로 아직 처리하지 않은 수신 바이트를 보관합니다.
+		std::array<std::string, MAX_CLIENTS> _receiveBuffers{};
+
 		/// @brief 재사용을 위한 가용 인덱스 목록 (우선순위 큐).
 		std::priority_queue<int, std::vector<int>, std::greater<int>> _availableList;
 

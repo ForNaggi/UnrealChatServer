@@ -83,6 +83,24 @@ public:
          */
         MessageReceiver::Result receiveMessage();
 
+        /**
+         * @fn MessageReceiver::Result MessageReceiver::receiveBytes(std::string& receive_buffer)
+         * @brief 소켓에서 읽은 바이트를 수신 버퍼의 끝에 추가합니다.
+         * @param[IN, OUT] receive_buffer 수신 바이트를 추가할 문자열입니다.
+         * @return 수신 성공 시 Result::SUCCESS, 상대가 연결을 닫으면 Result::CLIENT_DISCONNECTED,
+         *         수신 오류 시 Result::FAIL_RECEIVE를 반환합니다.
+         */
+        Result receiveBytes(std::string& receive_buffer);
+
+        /**
+         * @fn bool MessageReceiver::tryPopLine(std::string& receive_buffer, std::string& Line)
+         * @brief 수신 버퍼에서 줄바꿈까지 도착한 첫 번째 줄을 꺼냅니다.
+         * @param[IN, OUT] receive_buffer 완성된 줄을 제거할 수신 버퍼입니다.
+         * @param[OUT] line 줄바꿈을 제거한 결과를 저장할 문자열입니다.
+         * @return 완성된 줄을 꺼내면 true, 아직 줄바꿈이 없으면 false를 반환합니다.
+         * @note receive_buffer 와 Line은 서로 다른 문자열이어야 합니다.
+         */
+        bool tryPopLine(std::string& receive_buffer, std::string& line);
 
         /**
          * @fn const std::string& MessageReceiver::getLastMessage() const

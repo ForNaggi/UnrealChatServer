@@ -23,6 +23,38 @@ MessageReceiver::~MessageReceiver()
 
 MessageReceiver::Result MessageReceiver::receiveMessage()
 {
+    // 이번 recv()에서 읽은 데이터를 담을 빈 문자열을 준비합니다.
+    std::string received_bytes;
+    Result result = this->receiveBytes(received_bytes);
+
+    // 연결이 끊기거나 수신에 실패하면 메시지를 처리하지 않고
+    // 수신 결과를 그대로 호출자에 전달합니다.
+    if (result != Result::SUCCESS)
+    {
+        return (result);
+    }
+
+    // 두 문자열의 내용을 교환합니다.
+    // 이번에 읽은 데이터가 _LastMessage에 들어가고,
+    // 이전 값은 지역 변수 received_bytes에 들어가 함수가 끝날 때 사라집니다.
+    this->_lastMessage.swap(received_bytes);
+    LOG_INFO("수신 : " + this->_lastMessage);
+
+    // 수신할 문자열 끝의 줄바꿈 문자(\r, \n)를 제거합니다.
+    this->cleanMessage(this->_lastMessage);
+
+    // 줄바꿈을 제거한 뒤 문자열 전체가 "quit"인지 확인합니다.
+    if (this->isQuitCommand(this->_lastMessage))
+    {
+        return (Result::CLIENT_QUIT);
+    }
+
+    return (Result::SUCCESS);
+}
+
+MessageReceiver::Result MessageReceiver::receiveBytes(std::string& receive_buffer)
+{
+    // recv() 가 이번에 읽은 바이트를 써 넣을 임시 배열입니다.
     char buffer[MessageReceiver::BUFFER_SIZE];
 
     //recv 함수는 클라이언트 소켓의 수신 버퍼에서 데이터를 읽어옵니다.
@@ -43,34 +75,45 @@ MessageReceiver::Result MessageReceiver::receiveMessage()
     // 수신이 제대로 이루어진 경우.
     if (receive_result > 0)
     {
-        buffer[receive_result] = '\0';
-        this->_lastMessage = std::string(buffer);
-
-        LOG_INFO("수신: " + this->_lastMessage);
-        // 수신 받은 문자열의 케리지 리턴을 제거합니다.
-        cleanMessage(this->_lastMessage);
-
-        // 수신받은 문자열이 quit인지를 체크합니다.
-        if (isQuitCommand(this->_lastMessage))
-        {
-            // 맞다면.
-            return (MessageReceiver::Result::CLIENT_QUIT);
-        }
-
+        // 임시 배열에서 실제로 읽은 바이트 수만큼 복사해
+        // 호출자가 넘긴 문자열의 기존 내용 뒤에 붙입니다.
+        receive_buffer.append(buffer, static_cast<std::size_t>(receive_result));
         return (MessageReceiver::Result::SUCCESS);
     }
     // 연결이 정상적으로 종료.
     else if (receive_result == 0)
     {
+        // 상대가 정상적으로 송신을 종료했고 더 읽을 데이터가 없습니다.
         LOG_INFO("클라이언트가 연결을 종료했습니다.");
         return (MessageReceiver::Result::CLIENT_DISCONNECTED);
     }
     // 오류 발생.
     else
     {
+        // 수신 오류가 발생하면 Winsock 오류 코드를 기록합니다.
         LOG_ERROR("메시지 수신을 실패했습니다.\n에러 코드: " + std::to_string(WSAGetLastError()));
         return (MessageReceiver::Result::FAIL_RECEIVE);
     }
+}
+
+bool MessageReceiver::tryPopLine(std::string& receive_buffer, std::string& line)
+{
+    // '\n' 이 도착해야 채팅 한 줄이 완성됩니다.
+    std::string::size_type newline_pos = receive_buffer.find('\n');
+    if (newline_pos == std::string::npos)
+    {
+        return (false);
+    }
+
+    // '\n' 까지 복사해 기존 cleanMessage() 에서 LF 또는 CRLF를 제거합니다.
+    line.assign(receive_buffer, 0, newline_pos + 1);
+    this->cleanMessage(line);
+
+    // 방금 꺼낸 줄만 버퍼에서 지웁니다.
+    // 뒤에 이어진 줄이나 아직 미완성인 조각은 버퍼에 남습니다.
+    receive_buffer.erase(0, newline_pos + 1);
+    return (true);
+
 }
 
 const std::string& MessageReceiver::getLastMessage() const

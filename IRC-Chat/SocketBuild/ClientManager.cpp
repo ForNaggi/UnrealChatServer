@@ -74,6 +74,7 @@ bool ClientManager::removeClient(int client_index)
     // 소켓 정리.
     closesocket(this->_clientSockets[client_index]);
     this->_clientSockets[client_index] = INVALID_SOCKET;
+    this->_receiveBuffers[client_index].clear();
     this->_connectedSocketCount = this->_connectedSocketCount - 1;
 
     // 삭제한 소켓의 인덱스를 재사용 큐에 추가.
