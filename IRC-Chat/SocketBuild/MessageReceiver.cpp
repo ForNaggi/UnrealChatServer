@@ -11,7 +11,7 @@
 #include "DebugHelper.h"
 
 MessageReceiver::MessageReceiver(SOCKET client_socket)
-    : _clientSocket(client_socket), _lastMessage("")
+    : _clientSocket(client_socket)
 {
     LOG_DEBUG("MessageReceiver 객체를 생성합니다.");
 }
@@ -19,37 +19,6 @@ MessageReceiver::MessageReceiver(SOCKET client_socket)
 MessageReceiver::~MessageReceiver()
 {
     LOG_DEBUG("MessageManager 객체를 삭제합니다.");
-}
-
-MessageReceiver::Result MessageReceiver::receiveMessage()
-{
-    // 이번 recv()에서 읽은 데이터를 담을 빈 문자열을 준비합니다.
-    std::string received_bytes;
-    Result result = this->receiveBytes(received_bytes);
-
-    // 연결이 끊기거나 수신에 실패하면 메시지를 처리하지 않고
-    // 수신 결과를 그대로 호출자에 전달합니다.
-    if (result != Result::SUCCESS)
-    {
-        return (result);
-    }
-
-    // 두 문자열의 내용을 교환합니다.
-    // 이번에 읽은 데이터가 _LastMessage에 들어가고,
-    // 이전 값은 지역 변수 received_bytes에 들어가 함수가 끝날 때 사라집니다.
-    this->_lastMessage.swap(received_bytes);
-    LOG_INFO("수신 : " + this->_lastMessage);
-
-    // 수신할 문자열 끝의 줄바꿈 문자(\r, \n)를 제거합니다.
-    this->cleanMessage(this->_lastMessage);
-
-    // 줄바꿈을 제거한 뒤 문자열 전체가 "quit"인지 확인합니다.
-    if (this->isQuitCommand(this->_lastMessage))
-    {
-        return (Result::CLIENT_QUIT);
-    }
-
-    return (Result::SUCCESS);
 }
 
 MessageReceiver::Result MessageReceiver::receiveBytes(std::string& receive_buffer)
@@ -113,13 +82,6 @@ bool MessageReceiver::tryPopLine(std::string& receive_buffer, std::string& line)
     // 뒤에 이어진 줄이나 아직 미완성인 조각은 버퍼에 남습니다.
     receive_buffer.erase(0, newline_pos + 1);
     return (true);
-
-}
-
-const std::string& MessageReceiver::getLastMessage() const
-{
-    // 마지막 문자열을 반환합니다.
-    return (this->_lastMessage);
 }
 
 bool MessageReceiver::isQuitCommand(const std::string& message) const

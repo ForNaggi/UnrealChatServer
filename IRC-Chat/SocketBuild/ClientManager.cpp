@@ -94,6 +94,18 @@ SOCKET ClientManager::getClientSocket(int client_index) const
     return (this->_clientSockets[client_index]);
 }
 
+std::string* ClientManager::getReceiveBuffer(int client_index)
+{
+    // getClientSocket()은 범위를 벗어난 인덱스와 빈 슬롯에 INVALID_SOCKET을 반환합니다.
+    if (this->getClientSocket(client_index) == INVALID_SOCKET)
+    {
+        return (nullptr);
+    }
+
+    // 슬롯에 저장된 문자열의 주소를 반환해 호출자가 원본을 수정할 수 있게 합니다.
+    return (&this->_receiveBuffers[client_index]);
+}
+
 int ClientManager::getConnectedClientCount() const
 {
     return (this->_connectedSocketCount);

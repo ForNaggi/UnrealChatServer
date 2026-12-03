@@ -89,6 +89,15 @@ class ClientManager
 		SOCKET getClientSocket(int client_index) const;
 		
 		/**
+		 * @fn std::string* ClientManager::getReceiveBuffer(int client_index)
+		 * @brief 연결된 클라이언트 슬롯의 수신 버퍼를 반환합니다.
+		 * @param[IN] client_index 조회할 클라이언트 슬롯 인덱스입니다.
+		 * @return 수신 버퍼의 주소를 반환합니다. 연결된 슬롯이 없으면 nullptr을 반환합니다.
+		 * @note 연결을 제거한 뒤에는 반환받은 버퍼를 사용하지 않습니다.
+		 */
+		std::string* getReceiveBuffer(int client_index);
+
+		/**
 		 * @fn int ClientManager::getConnectedClientCount() const
 		 * @brief 현재 연결된(관리 중인) 클라이언트의 수를 반환합니다.
 		 * @return int : 연결된 클라이언트 개수.
