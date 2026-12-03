@@ -11,6 +11,12 @@
 #include "DebugHelper.h"
 #include <iostream>
 
+namespace
+{
+    /// @brief 완성된 줄을 처리한 뒤 연결별 버퍼에 남길 수 있는 최대 바이트 수입니다.
+    constexpr std::size_t MAX_PENDING_RECEIVE_BYTES = 4096;
+}
+
 MultiServer::MultiServer(int port)
     : _port(port), _tcpSocket(), _clientManager(), _selectManager(), _messageSender(), _isRunning(false)
 {
@@ -172,54 +178,44 @@ bool MultiServer::handleNewConnection()
 bool MultiServer::handleClientMessage(int client_index)
 {
     SOCKET client_socket = this->_clientManager.getClientSocket(client_index);
-    if (client_socket == INVALID_SOCKET)
+    std::string* receive_buffer = this->_clientManager.getReceiveBuffer(client_index);
+    if (receive_buffer == nullptr)
     {
         return (false);
     }
 
-    // MessageReceiver로 메시지 수신
+    // 이번에 읽은 바이트를 이전 수신에서 남은 조각 뒤에 붙입니다.
     MessageReceiver receiver(client_socket);
-    MessageReceiver::Result recv_result = receiver.receiveMessage();
-
-    switch (recv_result)
+    if (receiver.receiveBytes(*receive_buffer) != MessageReceiver::Result::SUCCESS)
     {
-    case MessageReceiver::Result::SUCCESS:
-    {
-        std::string message = receiver.getLastMessage();
+        return (false);
+    }
 
-        // quit 명령 확인
-        if (receiver.isQuitCommand(message))
+    // 수신 한 번에 여러 줄이 들어올 수 있으므로 완성된 줄을 모두 꺼냅니다.
+    std::string line;
+    while (receiver.tryPopLine(*receive_buffer, line))
+    {
+        // false를 반환하면 서버 루프가 퇴장 알림을 보내고 연결을 정리합니다.
+        // quit 뒤에 도착한 데이터는 슬롯이 정리될 때 함께 지워집니다.
+        if (receiver.isQuitCommand(line))
         {
-            std::string goodbye_message = "[시스템] 안녕히 가세요!";
-            this->_messageSender.unicast(goodbye_message, client_socket);
-            return (false); // 연결 종료
+            return (false);
         }
 
-        // 클라이언트 닉네임.
-        std::string nickname = this->_clientManager.getClientNickname(client_index);
-        // 브로드캐스트 메시지 생성.
-        std::string broadcast_message = "[" + nickname + "]: " + message;
-
-
-        // 모든 클라이언트에게 브로드캐스트.
-        SOCKET all_sockets[ClientManager::MAX_CLIENTS];
-        int socket_count = this->_clientManager.getAllSockets(all_sockets, ClientManager::MAX_CLIENTS);
-        this->_messageSender.broadcast(broadcast_message, all_sockets, socket_count);
-
-        return (true);
+        this->broadcastChatMessage(client_index, line);
     }
 
-    case MessageReceiver::Result::CLIENT_DISCONNECTED:
-        LOG_INFO("클라이언트 연결 해제 - 인덱스: " + std::to_string(client_index));
-        return (false);
+    return (receive_buffer->size() <= MAX_PENDING_RECEIVE_BYTES);
+}
 
-    case MessageReceiver::Result::FAIL_RECEIVE:
-        LOG_ERROR("클라이언트 메시지 수신 실패 - 인덱스: " + std::to_string(client_index));
-        return (false);
-
-    default:
-        return (false);
-    }
+void MultiServer::broadcastChatMessage(int client_index, const std::string& line)
+{
+    // 기존 채팅 형식을 유지하고 발신자를 포함한 모든 연결에 보냅니다.
+    std::string nickname = this->_clientManager.getClientNickname(client_index);
+    std::string broadcast_message = "[" + nickname + "]: " + line;
+    SOCKET all_sockets[ClientManager::MAX_CLIENTS];
+    int socket_count = this->_clientManager.getAllSockets(all_sockets, ClientManager::MAX_CLIENTS);
+    this->_messageSender.broadcast(broadcast_message, all_sockets, socket_count);
 }
 
 void MultiServer::sendWelcomeMessage(int client_index)

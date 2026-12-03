@@ -68,28 +68,23 @@ class MessageReceiver
 
 public:
         /**
-         * @fn MessageReceiver::Result MessageReceiver::receiveMessage()
-         * @brief 클라이언트 소켓으로부터 메시지를 수신하고 내부에 저장합니다.
-         * @return MessageReceiver::Result 수신 동작의 결과 상태 값.
-         *
-         * @details
-         * 클라이언트 소켓에서 데이터를 읽어들입니다.
-         * <br>성공 시 해당 데이터를 내부에 저장하여 getLastMessage()로 접근할 수 있습니다.
-         * 
-         * @note
-         * - 메시지가 정상 수신되면 SUCCESS.
-         * - 수신된 메세지가 "quit" 이면 CLIENT_QUIT.
-         * - 오류 발생 시 적절한 상태 값.
+         * @fn MessageReceiver::Result MessageReceiver::receiveBytes(std::string& receive_buffer)
+         * @brief 소켓에서 읽은 바이트를 수신 버퍼의 끝에 추가합니다.
+         * @param[IN, OUT] receive_buffer 수신 바이트를 추가할 문자열입니다.
+         * @return 수신 성공 시 Result::SUCCESS, 상대가 연결을 닫으면 Result::CLIENT_DISCONNECTED,
+         *         수신 오류 시 Result::FAIL_RECEIVE를 반환합니다.
          */
-        MessageReceiver::Result receiveMessage();
-
+        Result receiveBytes(std::string& receive_buffer);
 
         /**
-         * @fn const std::string& MessageReceiver::getLastMessage() const
-         * @brief 마지막으로 수신된 메시지를 반환합니다.
-         * @return const std::string& : 저장된 마지막 메시지 문자열에 대한 참조.
+         * @fn bool MessageReceiver::tryPopLine(std::string& receive_buffer, std::string& line)
+         * @brief 수신 버퍼에서 줄바꿈까지 도착한 첫 번째 줄을 꺼냅니다.
+         * @param[IN, OUT] receive_buffer 완성된 줄을 제거할 수신 버퍼입니다.
+         * @param[OUT] line 줄바꿈을 제거한 결과를 저장할 문자열입니다.
+         * @return 완성된 줄을 꺼내면 true, 아직 줄바꿈이 없으면 false를 반환합니다.
+         * @note receive_buffer 와 Line은 서로 다른 문자열이어야 합니다.
          */
-        const std::string& getLastMessage() const;
+        bool tryPopLine(std::string& receive_buffer, std::string& line);
 
         /**
          * @fn bool MessageReceiver::isQuitCommand(const std::string& message) const
@@ -102,9 +97,6 @@ public:
     private:
         /// @brief 통신에 사용하는 클라이언트 소켓.
         SOCKET _clientSocket;
-
-        /// @brief 가장 최근에 수신한 메시지.
-        std::string _lastMessage;
 
         /// 데이터 수신에 사용하는 버퍼 크기(바이트 단위).
         static const int BUFFER_SIZE = 1024;

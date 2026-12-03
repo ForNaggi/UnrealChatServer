@@ -164,6 +164,15 @@ private:
     bool handleClientMessage(int client_index);
 
     /**
+     * @fn void MultiServer::broadcastChatMessage(int client_index, const std::string& line)
+     * @brief 완성된 채팅 한 줄에 발신자 닉네임을 붙여 모든 클라이언트에게 전송합니다.
+     * @param[IN] client_index 채팅을 보낸 클라이언트의 슬롯 인덱스입니다.
+     * @param[IN] line 줄바꿈을 제거한 채팅 내용입니다.
+     * @return 없음.
+     */
+    void broadcastChatMessage(int client_index, const std::string& line);
+
+    /**
      * @fn void MultiServer::sendWelcomeMessage(int client_index)
      * @brief 새로 연결된 클라이언트에게 환영 메시지를 보냅니다.
      * @param[IN] int client_index : ClientManager에서 할당한 새 클라이언트의 인덱스.
