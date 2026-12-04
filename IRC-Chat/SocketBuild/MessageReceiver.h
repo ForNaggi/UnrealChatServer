@@ -30,15 +30,16 @@ class MessageReceiver
 
         /**
          * @enum MessageReceiver::Result
-         * @brief 메시지 수신의 결과 상태 값.
+         * @brief 메시지 수신, 응답 송신 및 클라이언트 종료 처리의 결과를 나타내는 값.
          */
         enum class Result
         {
-            SUCCESS,            ///< 메시지 수신에 성공함
-            FAIL_RECEIVE,       ///< 메시지 수신에 실패함(예: recv 오류)
-            FAIL_SEND,          ///< 필요한 응답 전송에 실패함
-            CLIENT_QUIT,        ///< 클라이언트가 quit 명령을 보냄
-            CLIENT_DISCONNECTED ///< 클라이언트 연결이 예기치 않게 끊어짐
+            SUCCESS,             ///< 메시지 수신에 성공함
+            FAIL_RECEIVE,        ///< 메시지 수신에 실패함(예: recv 오류)
+            FAIL_SEND,           ///< 필요한 응답 전송에 실패함
+            CLIENT_QUIT,         ///< 클라이언트가 quit 명령을 보냄
+            CLIENT_DISCONNECTED, ///< 클라이언트 연결이 예기치 않게 끊어짐
+            WOULD_BLOCK          ///< 지금 읽을 수 있는 데이터가 없어 다음 읽기 기회에 다시 시도합니다.
         };
     public:
         /**
@@ -71,8 +72,9 @@ public:
          * @fn MessageReceiver::Result MessageReceiver::receiveBytes(std::string& receive_buffer)
          * @brief 소켓에서 읽은 바이트를 수신 버퍼의 끝에 추가합니다.
          * @param[IN, OUT] receive_buffer 수신 바이트를 추가할 문자열입니다.
-         * @return 수신 성공 시 Result::SUCCESS, 상대가 연결을 닫으면 Result::CLIENT_DISCONNECTED,
-         *         수신 오류 시 Result::FAIL_RECEIVE를 반환합니다.
+         * @return 수신 성공 시 Result::SUCCESS, 지금 읽을 수 없으면 Result::WOULD_BLOCK,
+         * <br>상대가 송신을 종료하면 Result::CLIENT_DISCONNECTED,
+         * <br>그 외 수신 오류는 Result::FAIL_RECEIVE를 반환합니다.
          */
         Result receiveBytes(std::string& receive_buffer);
 

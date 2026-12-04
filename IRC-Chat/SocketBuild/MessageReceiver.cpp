@@ -59,8 +59,14 @@ MessageReceiver::Result MessageReceiver::receiveBytes(std::string& receive_buffe
     // 오류 발생.
     else
     {
-        // 수신 오류가 발생하면 Winsock 오류 코드를 기록합니다.
-        LOG_ERROR("메시지 수신을 실패했습니다.\n에러 코드: " + std::to_string(WSAGetLastError()));
+        const int error_code = WSAGetLastError();
+        if (error_code == WSAEWOULDBLOCK)
+        {
+            // 지금은 읽을 수 없으므로 수신 버퍼를 유지하고 다음 읽기 기회를 기다립니다.
+            return (MessageReceiver::Result::WOULD_BLOCK);
+        }
+
+        LOG_ERROR("메시지 수신을 실패했습니다.\n에러 코드: " + std::to_string(error_code));
         return (MessageReceiver::Result::FAIL_RECEIVE);
     }
 }

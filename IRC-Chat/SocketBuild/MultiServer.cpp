@@ -69,14 +69,7 @@ MultiServer::Result MultiServer::runServerLoop()
         // 서버 소켓 추가
         this->_selectManager.addSocket(this->_tcpSocket.getSocket());
 
-        // 모든 클라이언트 소켓 추가
-        SOCKET client_sockets[ClientManager::MAX_CLIENTS];
-        int socket_count = _clientManager.getAllSockets(client_sockets, ClientManager::MAX_CLIENTS);
-
-        for (int i = 0; i < socket_count; ++i)
-        {
-            this->_selectManager.addSocket(client_sockets[i]);
-        }
+        this->registerClientSockets();
 
         // select 실행
         SelectManager::Result select_result = this->_selectManager.executeSelect(1);
@@ -114,15 +107,16 @@ MultiServer::Result MultiServer::runServerLoop()
         // 각 클라이언트 소켓 확인
         for (int i = 0; i < ClientManager::MAX_CLIENTS; ++i)
         {
-            SOCKET client_socket = this->_clientManager.getClientSocket(i);
-            if (client_socket != INVALID_SOCKET && this->_selectManager.isSocketReady(client_socket))
+            if (this->_clientManager.getClientSocket(i) == INVALID_SOCKET)
             {
-                if (this->handleClientMessage(i) == false)
-                {
-                    // 클라이언트 연결 종료
-                    this->announceLeave(i);
-                    this->_clientManager.removeClient(i);
-                }
+                continue;
+            }
+
+            if (this->handleClientEvents(i) == false)
+            {
+                // 클라이언트 연결 종료
+                this->announceLeave(i);
+                this->_clientManager.removeClient(i);
             }
         }
     }
@@ -175,9 +169,51 @@ bool MultiServer::handleNewConnection()
     return (true);
 }
 
-bool MultiServer::handleClientMessage(int client_index)
+void MultiServer::registerClientSockets()
+{
+    for (int i = 0; i < ClientManager::MAX_CLIENTS; ++i)
+    {
+        const SOCKET client_socket = this->_clientManager.getClientSocket(i);
+        if (client_socket == INVALID_SOCKET)
+        {
+            continue;
+        }
+
+        this->_selectManager.addSocket(client_socket);
+
+        const std::deque<ClientManager::PendingSend>* send_queue = this->_clientManager.getSendQueue(i);
+        if (send_queue != nullptr && send_queue->empty() == false)
+        {
+            // 보낼 데이터가 있는 동안에만 같은 소켓을 쓰기 집합에도 등록합니다.
+            this->_selectManager.addWriteSocket(client_socket);
+        }
+    }
+}
+
+bool MultiServer::handleClientEvents(int client_index)
 {
     SOCKET client_socket = this->_clientManager.getClientSocket(client_index);
+    if (this->_selectManager.isSocketReady(client_socket) 
+        && this->handleClientMessage(client_index) == false)
+    {
+        // 수신 처리에서 종료가 결정되면 이 회차의 대기열 송신은 건너뜁니다.
+        return (false);
+    }
+
+    if (this->_selectManager.isSocketWriteReady(client_socket))
+    {
+        std::deque<ClientManager::PendingSend>* send_queue = this->_clientManager.getSendQueue(client_index);
+        if (send_queue != nullptr)
+        {
+            return (this->_messageSender.sendNextQueueMessage(client_socket, *send_queue));
+        }
+    }
+
+    return (true);
+}
+
+bool MultiServer::handleClientMessage(int client_index)
+{
     std::string* receive_buffer = this->_clientManager.getReceiveBuffer(client_index);
     if (receive_buffer == nullptr)
     {
@@ -185,8 +221,15 @@ bool MultiServer::handleClientMessage(int client_index)
     }
 
     // 이번에 읽은 바이트를 이전 수신에서 남은 조각 뒤에 붙입니다.
-    MessageReceiver receiver(client_socket);
-    if (receiver.receiveBytes(*receive_buffer) != MessageReceiver::Result::SUCCESS)
+    MessageReceiver receiver(this->_clientManager.getClientSocket(client_index));
+    const MessageReceiver::Result receive_result = receiver.receiveBytes(*receive_buffer);
+    
+    if (receive_result == MessageReceiver::Result::WOULD_BLOCK)
+    {
+        return (true);
+    }
+    
+    if (receive_result != MessageReceiver::Result::SUCCESS)
     {
         return (false);
     }

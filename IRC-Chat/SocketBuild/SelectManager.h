@@ -21,7 +21,7 @@
   * @details
   * SelectManager는 select에 필요한 fd_set 구조체를 래핑합니다.
   * <br>소켓을 추가하여 select 연산을 수행하는 메서드를 제공합니다.
-  * <br>어떤 소켓에 수신 데이터가 있는지(읽기 준비 완료 상태인지)를 확인합니다.
+  * <br>등록된 소켓의 읽기 및 쓰기 준비 상태를 확인합니다.
   * <br>타임아웃 상황을 처리할 수 있습니다.
   */
 class SelectManager
@@ -82,7 +82,7 @@ public:
 
 	/**
 	 * @fn bool SelectManager::addSocket(SOCKET socket)
-	 * @brief select()로 모니터링할 소켓 집합에 소켓을 추가합니다.
+	 * @brief 읽기 가능 여부를 감시할 소켓을 추가합니다.
 	 * @param[IN] SOCKET socket : 감시 목록에 추가할 소켓입니다.
 	 * @return bool : 소켓이 정상적으로 추가되어 유효하면 true, 추가할 수 없으면 false를 반환합니다 (예: 소켓 개수 초과 또는 잘못된 소켓인 경우).
 	 *
@@ -90,6 +90,16 @@ public:
 	 * 해당 소켓을 내부 fd_set에 추가합니다.
 	 */
 	bool addSocket(SOCKET socket);
+
+	/**
+	 * @fn bool SelectManager::addWriteSocket(SOCKET socket)
+	 * @brief 쓰기 가능 여부를 감시할 소켓을 추가합니다.
+	 * @param socket 쓰기 감시 집합에 추가할 소켓입니다.
+	 * @return 추가되었거나 이미 등록되어 있으면 true를 반환합니다.
+	 *         INVALID_SOCKET이거나 집합이 가득 차면 false를 반환합니다.
+	 * @note setupFdSet()으로 집합을 비운 뒤 이번 회차에 감시할 소켓을 등록합니다.
+	 */
+	bool addWriteSocket(SOCKET socket);
 
 	/**
 	 * @fn SelectManager::Result SelectManager::executeSelect(int timeout_sec)
@@ -117,14 +127,29 @@ public:
 	 */
 	bool isSocketReady(SOCKET socket) const;
 
+	/**
+	 * @fn bool SelectManager::isSocketWriteReady(SOCKET socket) const
+	 * @brief 소켓이 쓰기 준비 상태인지 확인합니다.
+	 * @param socket 쓰기 준비 상태를 확인할 소켓입니다.
+	 * @return 쓰기 준비가 되었으면 true를 반환합니다. 그 외에는 false를 반환합니다.
+	 * @note executeSelect()가 성공한 뒤에 해당 호출의 쓰기 감시 결과를 조회합니다.
+	 */
+	bool isSocketWriteReady(SOCKET socket) const;
+
 private:
-	/// 재사용 가능한 원본 소켓 집합 (모니터링할 소켓들의 집합).
+	/// 읽기 가능 여부를 감시할 원본 소켓 집합입니다.
 	fd_set _originSet;
 
-	/// select()에 전달되는 소켓 집합의 복사본입니다 (select 호출 시 변경될 수 있음).
+	/// 읽기 집합의 복사본입니다. select() 호출 후 읽기 가능한 소켓이 남습니다.
 	fd_set _copySet;
 
-	/// 현재 집합에 포함된 소켓 개수입니다.
+	/// 쓰기 가능 여부를 감시할 원본 소켓 집합입니다.
+	fd_set _writeOriginSet{};
+
+	/// 쓰기 집합의 복사본입니다. select() 호출 후 쓰기 가능한 소켓이 남습니다.
+	fd_set _writeCopySet{};
+
+	/// 읽기 감시 집합에 등록한 소켓 수입니다.
 	int  _socketCount;
 };
 

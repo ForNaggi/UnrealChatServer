@@ -15,6 +15,8 @@
 
 #include <WinSock2.h>
 #include <array>
+#include <cstddef>
+#include <deque>
 #include <string>
 #include <queue>
 
@@ -34,13 +36,20 @@ class ClientManager
 		/// @brief 서버에서 동시에 관리할 수 있는 최대 클라이언트 수입니다.
 		static const int MAX_CLIENTS = 10;
 
+		/// @brief 한 클라이언트에게 보낼 메시지와 송신 진행 위치입니다.
+		struct PendingSend
+		{
+			std::string _message;	///< 대기열 항목이 소유하는 송신 데이터입니다.
+			std::size_t _offset = 0;	///< 다음에 보낼 바이트의 0부터 시작하는 위치입니다.
+		};
+
 	public:
 
 		/**
 		 * @fn ClientManager::ClientManager()
 		 * @brief ClientManager를 생성하고 내부 데이터를 초기화합니다.
 		 * @note 클라이언트 소켓 배열과 사용 가능한 인덱스 목록을 초기화합니다.<br>
-		 *       모든 클라이언트 슬롯은 초기에는 비어 있습니다.
+		 * <br>모든 클라이언트 슬롯은 초기에는 비어 있습니다.
 		 */
 		ClientManager();
 
@@ -48,7 +57,7 @@ class ClientManager
 		 * @fn ClientManager::~ClientManager()
 		 * @brief ClientManager의 소멸자입니다. 관리하는 모든 클라이언트 소켓을 닫습니다.
 		 * @note 배열에 열린 모든 클라이언트 소켓이 닫힙니다.<br>
-		 *       서버를 종료할 때 ClientManager를 소멸시켜 자원을 해제해야 합니다.
+		 * <br>서버를 종료할 때 ClientManager를 소멸시켜 자원을 해제해야 합니다.
 		 */
 		~ClientManager();
 
@@ -98,6 +107,15 @@ class ClientManager
 		std::string* getReceiveBuffer(int client_index);
 
 		/**
+		 * @fn std::deque<ClientManager::PendingSend>* ClientManager::getSendQueue(int client_index)
+		 * @brief 연결된 클라이언트 슬롯의 송신 대기열을 반환합니다.
+		 * @param client_index 조회할 클라이언트 슬롯 인덱스입니다.
+		 * @return 송신 대기열의 주소를 반환합니다. 연결된 슬롯이 없으면 nullptr을 반환합니다.
+		 * @note 연결을 제거한 뒤에는 반환받은 대기열을 사용하지 않습니다.
+		 */
+		std::deque<PendingSend>* getSendQueue(int client_index);
+
+		/**
 		 * @fn int ClientManager::getConnectedClientCount() const
 		 * @brief 현재 연결된(관리 중인) 클라이언트의 수를 반환합니다.
 		 * @return int : 연결된 클라이언트 개수.
@@ -137,6 +155,9 @@ class ClientManager
 
 		/// @brief 클라이언트 슬롯별로 아직 처리하지 않은 수신 바이트를 보관합니다.
 		std::array<std::string, MAX_CLIENTS> _receiveBuffers{};
+
+		/// @brief 클라이언트 슬롯별로 송신할 데이터를 등록 순서대로 보관합니다.
+		std::array<std::deque<PendingSend>, MAX_CLIENTS> _sendQueues{};
 
 		/// @brief 재사용을 위한 가용 인덱스 목록 (우선순위 큐).
 		std::priority_queue<int, std::vector<int>, std::greater<int>> _availableList;

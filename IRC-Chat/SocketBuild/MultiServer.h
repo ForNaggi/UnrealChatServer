@@ -149,6 +149,23 @@ private:
     bool handleNewConnection();
 
     /**
+     * @fn void MultiServer::registerClientSockets()
+     * @brief 연결된 클라이언트를 이번 select() 호출의 감시 집합에 등록합니다.
+     * @return 없음.
+     * @note 읽기는 모든 연결을, 쓰기는 송신 대기열에 데이터가 있는 연결을 감시합니다.
+     */
+    void registerClientSockets();
+
+    /**
+     * @fn bool MultiServer::handleClientEvents(int client_index)
+     * @brief 클라이언트의 읽기 및 쓰기 준비 결과를 처리합니다.
+     * @param client_index 처리할 클라이언트 슬롯 인덱스입니다.
+     * @return 연결을 유지하면 true, 연결을 종료해야 하면 false를 반환합니다.
+     * @note select()가 성공한 뒤 연결된 슬롯에 대해 호출합니다.
+     */
+    bool handleClientEvents(int client_index);
+
+    /**
      * @fn bool MultiServer::handleClientMessage(int client_index)
      * @brief 지정된 인덱스의 클라이언트로부터 들어온 메시지를 처리합니다.
      * @param[IN] int client_index : ClientManager에서 관리하는 클라이언트의 인덱스.

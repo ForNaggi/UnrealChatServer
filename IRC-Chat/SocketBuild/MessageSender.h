@@ -16,6 +16,8 @@
 
 #include <WinSock2.h>
 #include <string>
+#include <deque>
+#include "ClientManager.h"
 
 /**
  * @class MessageSender
@@ -113,6 +115,18 @@ class MessageSender
 		 * @return : bool 메시지 전송에 성공하면 true, 실패하면 false.
 		 */
 		bool unicast(const std::string& message, SOCKET target_socket);
+
+		/**
+		 * @fn bool MessageSender::sendNextQueueMessage(SOCKET target_socket, std::deque<ClientManager::PendingSend>& send_queue)
+		 * @brief 송신 대기열의 첫 메시지를 아직 보내지 않은 위치부터 한 번 시도합니다.
+		 * @param target_socket 송신할 클라이언트의 논블로킹 소켓입니다.
+		 * @param send_queue 해당 소켓의 송신 대기열입니다.
+		 * @return 연결을 유지할 수 있으면 true를 반환합니다.
+		 * <br>송신을 계속할 수 없는 오류가 발생하면 false를 반환합니다.
+		 * @note 쓰기 준비를 확인한 뒤 호출합니다. WSAEWOULDBLOCK이면
+		 * <br>대기열과 오프셋을 유지하고 쓰기 가능 시점에 다시 시도합니다.
+		 */
+		bool sendNextQueueMessage(SOCKET target_socket, std::deque<ClientManager::PendingSend>& send_queue);
 
 	private:
 		/**
