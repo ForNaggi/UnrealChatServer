@@ -128,6 +128,12 @@ bool MessageSender::unicast(const std::string& message, SOCKET target_socket)
     return (sendMessage(formatted_message, target_socket));
 }
 
+void MessageSender::enqueueMessage(const std::string& message, std::deque<ClientManager::PendingSend>& send_queue) const
+{
+    // 기존 개행 형식을 유지하고 첫 바이트부터 보낼 항목을 추가합니다.
+    send_queue.push_back(ClientManager::PendingSend{ this->formatMessage(message), 0 });
+}
+
 bool MessageSender::sendNextQueueMessage(SOCKET target_socket, std::deque<ClientManager::PendingSend>& send_queue)
 {
     if (send_queue.empty())

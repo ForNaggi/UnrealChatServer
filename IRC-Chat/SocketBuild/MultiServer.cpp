@@ -254,33 +254,38 @@ bool MultiServer::handleClientMessage(int client_index)
 void MultiServer::broadcastChatMessage(int client_index, const std::string& line)
 {
     // 기존 채팅 형식을 유지하고 발신자를 포함한 모든 연결에 보냅니다.
-    std::string nickname = this->_clientManager.getClientNickname(client_index);
-    std::string broadcast_message = "[" + nickname + "]: " + line;
-    SOCKET all_sockets[ClientManager::MAX_CLIENTS];
-    int socket_count = this->_clientManager.getAllSockets(all_sockets, ClientManager::MAX_CLIENTS);
-    this->_messageSender.broadcast(broadcast_message, all_sockets, socket_count);
+    const std::string nickname = this->_clientManager.getClientNickname(client_index);
+    const std::string broadcast_message = "[" + nickname + "]: " + line;
+
+    for (int target_index = 0; target_index < ClientManager::MAX_CLIENTS; ++target_index)
+    {
+        std::deque<ClientManager::PendingSend>* send_queue = this->_clientManager.getSendQueue(target_index);
+        if (send_queue == nullptr)
+        {
+            continue;
+        }
+
+        this->_messageSender.enqueueMessage(broadcast_message, *send_queue);
+    }
 }
 
 void MultiServer::sendWelcomeMessage(int client_index)
 {
-    // 환영 메세지를 보낼 클라이언트 소켓을 가져옵니다.
-    SOCKET client_socket = this->_clientManager.getClientSocket(client_index);
-
-    // 소켓에 문제가 있다면.
-    if (client_socket == INVALID_SOCKET) 
+    std::deque<ClientManager::PendingSend>* send_queue = this->_clientManager.getSendQueue(client_index);
+    if (send_queue == nullptr)
     {
-        return ;
+        return;
     }
 
     // 해당 클라이언트의 닉네임을 가져옵니다.
-    std::string nickname = this->_clientManager.getClientNickname(client_socket);
+    const std::string nickname = this->_clientManager.getClientNickname(client_index);
     // 현재 접속 중인 유저의 수를 반환합니다.
-    int connectedClientCount = this->_clientManager.getConnectedClientCount();
+    const int connected_client_count = this->_clientManager.getConnectedClientCount();
     // 환영 메세지를 생성합니다.
-    std::string welcome_message = makeWecomeMessage(nickname, connectedClientCount);
+    const std::string welcome_message = makeWecomeMessage(nickname, connected_client_count);
 
-    // 클라이언트에게 메세지를 전송합니다.
-    this->_messageSender.unicast(welcome_message, client_socket);
+    // 다음 쓰기 준비 이벤트에서 환영 메시지를 전송하도록 등록합니다.
+    this->_messageSender.enqueueMessage(welcome_message, *send_queue);
 }
 
 void MultiServer::announceJoin(int client_index)

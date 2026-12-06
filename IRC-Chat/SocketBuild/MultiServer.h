@@ -12,6 +12,7 @@
  * <br>서버 시작/정지와 메인 루프 제어 기능을 제공합니다.
  */
 
+#include <array>
 #include "TCPSocket.h"
 #include "ClientManager.h"
 #include "SelectManager.h"
@@ -128,7 +129,8 @@ private:
     TCPSocket _tcpSocket;
     /// 연결된 클라이언트 소켓들과 별칭을 관리하는 객체.
     ClientManager _clientManager;
-    /// fd_set 구성 및 select() 호출하는 객체.
+    /// 슬롯별로 송신 대기열을 비운 뒤 연결을 닫을지 기록합니다.
+    std::array<bool, ClientManager::MAX_CLIENTS> _closeAfterSend{};   /// fd_set 구성 및 select() 호출하는 객체.
     SelectManager _selectManager;
     /// 서버에서 클라이언트들에게 메시지를 보내는 객체.
     MessageSender _messageSender;
@@ -182,7 +184,7 @@ private:
 
     /**
      * @fn void MultiServer::broadcastChatMessage(int client_index, const std::string& line)
-     * @brief 완성된 채팅 한 줄에 발신자 닉네임을 붙여 모든 클라이언트에게 전송합니다.
+     * @brief 완성된 채팅 한 줄에 발신자 닉네임을 붙여 모든 접속자의 대기열에 추가합니다.
      * @param[IN] client_index 채팅을 보낸 클라이언트의 슬롯 인덱스입니다.
      * @param[IN] line 줄바꿈을 제거한 채팅 내용입니다.
      * @return 없음.
@@ -191,13 +193,9 @@ private:
 
     /**
      * @fn void MultiServer::sendWelcomeMessage(int client_index)
-     * @brief 새로 연결된 클라이언트에게 환영 메시지를 보냅니다.
-     * @param[IN] int client_index : ClientManager에서 할당한 새 클라이언트의 인덱스.
+     * @brief 신규 클라이언트의 송신 대기열에 환영 메시지를 추가합니다.
+     * @param[IN] client_index 신규 클라이언트의 슬롯 인덱스입니다.
      * @return 없음.
-     *
-     * @details
-     * 새로 연결된 클라이언트의 닉네임과 현재 접속 중인 클라이언트 수를 포함한 
-     * <br>환영 메시지를 생성하여 해당 클라이언트에게 전송합니다.
      */
     void sendWelcomeMessage(int client_index);
 

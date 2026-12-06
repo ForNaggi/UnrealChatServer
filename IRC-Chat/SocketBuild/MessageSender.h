@@ -117,6 +117,16 @@ class MessageSender
 		bool unicast(const std::string& message, SOCKET target_socket);
 
 		/**
+		 * @fn void MessageSender::enqueueMessage(const std::string& message, std::deque<ClientManager::PendingSend>& send_queue) const
+		 * @brief 기존 송신 형식으로 만든 메시지를 대상 연결의 대기열 끝에 추가합니다.
+		 * @param[IN] message 개행 구분자를 붙이기 전의 메시지입니다.
+		 * @param[IN, OUT] send_queue 대상 연결의 송신 대기열입니다.
+		 * @return 없음.
+		 * @note 대기열 항목이 송신 데이터를 소유하며, 송신 오프셋은 0부터 시작합니다.
+		 */
+		void enqueueMessage(const std::string& message, std::deque<ClientManager::PendingSend>& send_queue) const;
+
+		/**
 		 * @fn bool MessageSender::sendNextQueueMessage(SOCKET target_socket, std::deque<ClientManager::PendingSend>& send_queue)
 		 * @brief 송신 대기열의 첫 메시지를 아직 보내지 않은 위치부터 한 번 시도합니다.
 		 * @param target_socket 송신할 클라이언트의 논블로킹 소켓입니다.
