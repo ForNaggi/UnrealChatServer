@@ -131,6 +131,10 @@ private:
     ClientManager _clientManager;
     /// 슬롯별로 송신 대기열을 비운 뒤 연결을 닫을지 기록합니다.
     std::array<bool, ClientManager::MAX_CLIENTS> _closeAfterSend{};
+    /// 슬롯별 송신 대기열에 보관된 문자열의 전체 바이트 수입니다.
+    std::array<std::size_t, ClientManager::MAX_CLIENTS> _queuedSendBytes{};
+    /// 송신 대기열 한도를 초과해 연결을 정리할 슬롯을 기록합니다.
+    std::array<bool, ClientManager::MAX_CLIENTS> _sendQueueOverflowed{};
     /// fd_set 구성 및 select() 호출하는 객체.
     SelectManager _selectManager;
     /// 서버에서 클라이언트들에게 메시지를 보내는 객체.
@@ -182,6 +186,32 @@ private:
      * <br>함수가 false를 반환하면 해당 클라이언트를 제거해야 함을 의미합니다.
      */
     bool handleClientMessage(int client_index);
+
+    /**
+     * @fn void MultiServer::enqueueForClient(int client_index, const std::string& message)
+     * @brief 슬롯의 송신 대기열에 메시지를 추가하고, 한도 초과 시 슬롯을 정리 대상으로 표시합니다.
+     * @param[IN] client_index 송신 대상 슬롯의 인덱스입니다.
+     * @param[IN] message 송신 대기열에 추가할 메시지입니다.
+     * @return 없음.
+     */
+    void enqueueForClient(int client_index, const std::string& message);
+
+    /**
+     * @fn void MultiServer::closeClient(int client_index)
+     * @brief 연결을 닫고 슬롯의 송신 대기 상태를 초기화합니다.
+     * @param[IN] client_index 현재 연결된 클라이언트의 슬롯 인덱스입니다.
+     * @return 없음.
+     * @note 이미 퇴장 알림을 보낸 슬롯에는 중복 알림을 보내지 않습니다.
+     */
+    void closeClient(int client_index);
+
+    /**
+     * @fn void MultiServer::closeOverflowedClients()
+     * @brief 송신 대기열 한도를 초과한 모든 연결을 정리합니다.
+     * @return 없음.
+     * @note select() 감시 집합을 구성하기 전에 호출합니다.
+     */
+    void closeOverflowedClients();
 
     /**
      * @fn void MultiServer::broadcastChatMessage(int client_index, const std::string& line)

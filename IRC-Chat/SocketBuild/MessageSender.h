@@ -122,7 +122,7 @@ class MessageSender
 		 * @brief 바이트 한도 안에서 메시지를 대기열에 추가합니다.
 		 * @param[IN] message 개행을 붙이기 전의 메시지입니다.
 		 * @param[IN, OUT] send_queue 대상 연결의 송신 대기열입니다.
-		 * @param[IN, OUT] queued_bytess 개행을 포함한 대기 메시지의 전체 바이트 수입니다.
+		 * @param[IN, OUT] queued_bytes 개행을 포함한 대기 메시지의 전체 바이트 수입니다.
 		 * @return 추가했으면 true, 한도를 초과하면 false를 반환합니다.
 		 */
 		bool tryEnqueueMessage(const std::string& message, std::deque<ClientManager::PendingSend>& send_queue, std::size_t& queued_bytes) const;

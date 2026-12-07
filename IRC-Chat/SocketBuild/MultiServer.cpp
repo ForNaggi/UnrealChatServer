@@ -247,12 +247,12 @@ bool MultiServer::handleClientMessage(int client_index)
     // 이번에 읽은 바이트를 이전 수신에서 남은 조각 뒤에 붙입니다.
     MessageReceiver receiver(this->_clientManager.getClientSocket(client_index));
     const MessageReceiver::Result receive_result = receiver.receiveBytes(*receive_buffer);
-    
+
     if (receive_result == MessageReceiver::Result::WOULD_BLOCK)
     {
         return (true);
     }
-    
+
     if (receive_result != MessageReceiver::Result::SUCCESS)
     {
         return (false);
@@ -278,6 +278,61 @@ bool MultiServer::handleClientMessage(int client_index)
     return (receive_buffer->size() <= MAX_PENDING_RECEIVE_BYTES);
 }
 
+void MultiServer::enqueueForClient(int client_index, const std::string& message)
+{
+    if (this->_closeAfterSend[client_index] || this->_sendQueueOverflowed[client_index])
+    {
+        return;
+    }
+
+    std::deque<ClientManager::PendingSend>* send_queue = this->_clientManager.getSendQueue(client_index);
+    if (send_queue == nullptr)
+    {
+        return;
+    }
+
+    if (this->_messageSender.tryEnqueueMessage(
+        message, *send_queue, this->_queueeSendBytes[client_index]) == false)
+    {
+        // 방송 순회 중에는 소켓을 닫지 않고 서버 루프에서 정리합니다.
+        this->_sendQueueOverflowed[client_index] = true;
+    }
+}
+
+void MultiServer::closeClient(int client_index)
+{
+    if (this->_closeAfterSend[client_index] == false)
+    {
+        // 닫는 슬롯을 방송 대상에서 제외한 뒤 다른 연결에 퇴장을 알립니다.
+        this->_closeAfterSend[client_index] = true;
+        this->announceLeave(client_index);
+    }
+
+    this->_clientManager.removeClient(client_index);
+    this->_queuedSendBytes[client_index] = 0;
+    this->_sendQueueOverflowed[client_index] = false;
+    this->_closeAfterSend[client_index] = false;
+}
+
+void MultiServer::closeOverflowedClients()
+{
+    bool closed_client;
+
+    do
+    {
+        closed_client = false;
+        for (int client_index = 0; client_index < ClientManager::MAX_CLIENTS; ++client_index)
+        {
+            if (this->_sendQueueOverflowed[client_index])
+            {
+                this->closeClient(client_index);
+                closed_client = true;
+            }
+        }
+        // 퇴장 방송으로 이미 지나간 슬롯이 한도를 넘었을 수 있습니다.
+    } while (closed_client);
+}
+
 void MultiServer::broadcastChatMessage(int client_index, const std::string& line)
 {
     const std::string nickname = this->_clientManager.getClientNickname(client_index);
@@ -289,28 +344,15 @@ void MultiServer::enqueueForActiveClients(const std::string& message, int exclud
 {
     for (int target_index = 0; target_index < ClientManager::MAX_CLIENTS; ++target_index)
     {
-        // 종료 대기 중인 연결은 이미 쌓인 메시지만 보냅니다.
-        if (target_index == excluded_index || this->_closeAfterSend[target_index])
+        if (target_index != excluded_index)
         {
-            continue;
-        }
-
-        std::deque<ClientManager::PendingSend>* send_queue = this->_clientManager.getSendQueue(target_index);
-        if (send_queue != nullptr)
-        {
-            this->_messageSender.enqueueMessage(message, *send_queue);
+            this->enqueueForClient(target_index, message);
         }
     }
 }
 
 void MultiServer::sendWelcomeMessage(int client_index)
 {
-    std::deque<ClientManager::PendingSend>* send_queue = this->_clientManager.getSendQueue(client_index);
-    if (send_queue == nullptr)
-    {
-        return;
-    }
-
     // 해당 클라이언트의 닉네임을 가져옵니다.
     const std::string nickname = this->_clientManager.getClientNickname(client_index);
     // 현재 접속 중인 유저의 수를 반환합니다.
@@ -318,8 +360,7 @@ void MultiServer::sendWelcomeMessage(int client_index)
     // 환영 메세지를 생성합니다.
     const std::string welcome_message = makeWecomeMessage(nickname, connected_client_count);
 
-    // 다음 쓰기 준비 이벤트에서 환영 메시지를 전송하도록 등록합니다.
-    this->_messageSender.enqueueMessage(welcome_message, *send_queue);
+    this->enqueueForClient(client_index, welcome_message);
 }
 
 void MultiServer::announceJoin(int client_index)

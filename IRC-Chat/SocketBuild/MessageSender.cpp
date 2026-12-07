@@ -182,6 +182,8 @@ bool MessageSender::sendNextQueueMessage(SOCKET target_socket, std::deque<Client
     pending_send._offset += static_cast<std::size_t>(send_result);
     if (pending_send._offset == pending_send._message.size())
     {
+        // 항목을 제거할 떄 CRLF를 포함한 전체 보관 바이트를 차감합니다.
+        queued_bytes -= pending_send._message.size();
         send_queue.pop_front();
     }
 
