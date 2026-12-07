@@ -128,13 +128,20 @@ bool MessageSender::unicast(const std::string& message, SOCKET target_socket)
     return (sendMessage(formatted_message, target_socket));
 }
 
-void MessageSender::enqueueMessage(const std::string& message, std::deque<ClientManager::PendingSend>& send_queue) const
+bool MessageSender::tryEnqueueMessage(const std::string& message, std::deque<ClientManager::PendingSend>& send_queue, std::size_t& queued_bytes) const
 {
-    // 기존 개행 형식을 유지하고 첫 바이트부터 보낼 항목을 추가합니다.
-    send_queue.push_back(ClientManager::PendingSend{ this->formatMessage(message), 0 });
+    std::string formatted_message = this->formatMessage(message);
+    if (formatted_message.size() > MAX_QUEUED_SEND_BYTES - queued_bytes)
+    {
+        return (false);
+    }
+
+    send_queue.push_back(ClientManager::PendingSend{ std::move(formatted_message), 0 });
+    queued_bytes += send_queue.back()._message.size();
+    return (true);
 }
 
-bool MessageSender::sendNextQueueMessage(SOCKET target_socket, std::deque<ClientManager::PendingSend>& send_queue)
+bool MessageSender::sendNextQueueMessage(SOCKET target_socket, std::deque<ClientManager::PendingSend>& send_queue, std::size_t& queued_bytes)
 {
     if (send_queue.empty())
     {
@@ -144,6 +151,8 @@ bool MessageSender::sendNextQueueMessage(SOCKET target_socket, std::deque<Client
     ClientManager::PendingSend& pending_send = send_queue.front();
     if (pending_send._offset == pending_send._message.size())
     {
+        // 메세지 문자열이 대기열에서 제거될 때 보관 바이트를 차감합니다.
+        queued_bytes -= pending_send._message.size();
         send_queue.pop_front();
         return (true);
     }

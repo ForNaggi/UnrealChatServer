@@ -130,7 +130,8 @@ private:
     /// 연결된 클라이언트 소켓들과 별칭을 관리하는 객체.
     ClientManager _clientManager;
     /// 슬롯별로 송신 대기열을 비운 뒤 연결을 닫을지 기록합니다.
-    std::array<bool, ClientManager::MAX_CLIENTS> _closeAfterSend{};   /// fd_set 구성 및 select() 호출하는 객체.
+    std::array<bool, ClientManager::MAX_CLIENTS> _closeAfterSend{};
+    /// fd_set 구성 및 select() 호출하는 객체.
     SelectManager _selectManager;
     /// 서버에서 클라이언트들에게 메시지를 보내는 객체.
     MessageSender _messageSender;
@@ -141,7 +142,7 @@ private:
     /**
      * @fn bool MultiServer::handleNewConnection()
      * @brief 새로운 클라이언트 연결을 수락하여 ClientManager에 등록합니다.
-     * @return bool : 새로운 클라이언트를 성공적으로 추가했으면 true, accept 실패 또는 최대 클라이언트 초과 시 false.
+     * @return bool : 클라이언트 등록과 논블로킹 설정에 성공하면 true, 실패하면 false.
      *
      * @details
      * 메인 루프 내부에서 새로운 연결 발생이 감지되었을 때 호출됩니다.
@@ -154,7 +155,7 @@ private:
      * @fn void MultiServer::registerClientSockets()
      * @brief 연결된 클라이언트를 이번 select() 호출의 감시 집합에 등록합니다.
      * @return 없음.
-     * @note 읽기는 모든 연결을, 쓰기는 송신 대기열에 데이터가 있는 연결을 감시합니다.
+     * @note 종료 대기 중인 슬롯은 읽기 감시에서 제외합니다. 쓰기는 송신 대기열에 데이터가 있는 슬롯만 감시합니다.
      */
     void registerClientSockets();
 
@@ -192,6 +193,15 @@ private:
     void broadcastChatMessage(int client_index, const std::string& line);
 
     /**
+     * @fn void MultiServer::enqueueForActiveClients(const std::string& message, int excluded_index)
+     * @brief 접속 중이며 종료 대기 상태가 아닌 연결의 송신 대기열에 메시지를 추가합니다.
+     * @param[IN] message 송신 대기열에 추가할 메시지입니다.
+     * @param[IN] excluded_index 제외할 슬롯 인덱스입니다. -1이면 별도로 제외할 슬롯이 없습니다.
+     * @return 없음.
+     */
+    void enqueueForActiveClients(const std::string& message, int excluded_index = -1);
+
+     /**
      * @fn void MultiServer::sendWelcomeMessage(int client_index)
      * @brief 신규 클라이언트의 송신 대기열에 환영 메시지를 추가합니다.
      * @param[IN] client_index 신규 클라이언트의 슬롯 인덱스입니다.

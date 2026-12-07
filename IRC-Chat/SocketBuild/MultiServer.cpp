@@ -114,9 +114,16 @@ MultiServer::Result MultiServer::runServerLoop()
 
             if (this->handleClientEvents(i) == false)
             {
+                if (this->_closeAfterSend[i] == false)
+                {
+                    // 즉시 닫을 연결을 제외하고 다른 클라이언트에게 퇴장을 알립니다.
+                    this->_closeAfterSend[i] = true;
+                    this->announceLeave(i);
+                }
+
                 // 클라이언트 연결 종료
-                this->announceLeave(i);
                 this->_clientManager.removeClient(i);
+                this->_closeAfterSend[i] = false;
             }
         }
     }
@@ -159,6 +166,16 @@ bool MultiServer::handleNewConnection()
         return (false);
     }
 
+    u_long nonblocking_mode = 1;
+    if (ioctlsocket(client_socket, FIONBIO, &nonblocking_mode) == SOCKET_ERROR)
+    {
+        LOG_WARN("클라이언트 논블로킹 설정 실패 - 오류" + std::to_string(WSAGetLastError()));
+
+        // 등록된 슬롯을 반환하고, 슬롯이 소유한 소켓을 닫습니다.
+        this->_clientManager.removeClient(client_index);
+        return (false);
+    }
+
     // 환영 메시지 전송
     this->sendWelcomeMessage(client_index);
 
@@ -179,7 +196,10 @@ void MultiServer::registerClientSockets()
             continue;
         }
 
-        this->_selectManager.addSocket(client_socket);
+        if (this->_closeAfterSend[i] == false)
+        {
+            this->_selectManager.addSocket(client_socket);
+        }
 
         const std::deque<ClientManager::PendingSend>* send_queue = this->_clientManager.getSendQueue(i);
         if (send_queue != nullptr && send_queue->empty() == false)
@@ -193,23 +213,27 @@ void MultiServer::registerClientSockets()
 bool MultiServer::handleClientEvents(int client_index)
 {
     SOCKET client_socket = this->_clientManager.getClientSocket(client_index);
-    if (this->_selectManager.isSocketReady(client_socket) 
+    if (this->_closeAfterSend[client_index] == false
+        && this->_selectManager.isSocketReady(client_socket)
         && this->handleClientMessage(client_index) == false)
     {
-        // 수신 처리에서 종료가 결정되면 이 회차의 대기열 송신은 건너뜁니다.
         return (false);
     }
 
-    if (this->_selectManager.isSocketWriteReady(client_socket))
+    std::deque<ClientManager::PendingSend>* send_queue = this->_clientManager.getSendQueue(client_index);
+    if (send_queue == nullptr)
     {
-        std::deque<ClientManager::PendingSend>* send_queue = this->_clientManager.getSendQueue(client_index);
-        if (send_queue != nullptr)
-        {
-            return (this->_messageSender.sendNextQueueMessage(client_socket, *send_queue));
-        }
+        return (false);
     }
 
-    return (true);
+    if (this->_selectManager.isSocketWriteReady(client_socket)
+        && this->_messageSender.sendNextQueueMessage(client_socket, *send_queue) == false)
+    {
+        return (false);
+    }
+
+    // quit 를 처리할 마지막 대기 항목까지 보낸 뒤 정리합니다.
+    return (this->_closeAfterSend[client_index] == false || send_queue->empty() == false);
 }
 
 bool MultiServer::handleClientMessage(int client_index)
@@ -242,7 +266,10 @@ bool MultiServer::handleClientMessage(int client_index)
         // quit 뒤에 도착한 데이터는 슬롯이 정리될 때 함께 지워집니다.
         if (receiver.isQuitCommand(line))
         {
-            return (false);
+            // 발신자도 퇴장 알림을 받록 종료 대기 전환 전에 대기열에 넣습니다.
+            this->announceLeave(client_index);
+            this->_closeAfterSend[client_index] = true;
+            return (true);
         }
 
         this->broadcastChatMessage(client_index, line);
@@ -253,19 +280,26 @@ bool MultiServer::handleClientMessage(int client_index)
 
 void MultiServer::broadcastChatMessage(int client_index, const std::string& line)
 {
-    // 기존 채팅 형식을 유지하고 발신자를 포함한 모든 연결에 보냅니다.
     const std::string nickname = this->_clientManager.getClientNickname(client_index);
     const std::string broadcast_message = "[" + nickname + "]: " + line;
+    this->enqueueForActiveClients(broadcast_message);
+}
 
+void MultiServer::enqueueForActiveClients(const std::string& message, int excluded_index)
+{
     for (int target_index = 0; target_index < ClientManager::MAX_CLIENTS; ++target_index)
     {
-        std::deque<ClientManager::PendingSend>* send_queue = this->_clientManager.getSendQueue(target_index);
-        if (send_queue == nullptr)
+        // 종료 대기 중인 연결은 이미 쌓인 메시지만 보냅니다.
+        if (target_index == excluded_index || this->_closeAfterSend[target_index])
         {
             continue;
         }
 
-        this->_messageSender.enqueueMessage(broadcast_message, *send_queue);
+        std::deque<ClientManager::PendingSend>* send_queue = this->_clientManager.getSendQueue(target_index);
+        if (send_queue != nullptr)
+        {
+            this->_messageSender.enqueueMessage(message, *send_queue);
+        }
     }
 }
 
@@ -290,32 +324,18 @@ void MultiServer::sendWelcomeMessage(int client_index)
 
 void MultiServer::announceJoin(int client_index)
 {
-    std::string nickname = this->_clientManager.getClientNickname(client_index);
+    const std::string nickname = this->_clientManager.getClientNickname(client_index);
     // 클라이언트가 채팅방을 참여했다는 메세지 생성.
-    std::string join_message = "[시스템] " + nickname + "님이 채팅방에 참여했습니다.";
-
-    SOCKET all_sockets[ClientManager::MAX_CLIENTS];
-    int socket_count = this->_clientManager.getAllSockets(all_sockets, ClientManager::MAX_CLIENTS);
-
-    // 현재 채팅창에 들어온 클라이언트 소켓.
-    SOCKET new_client_socket = this->_clientManager.getClientSocket(client_index);
-
-    // 새로 들어온 클라이언트를 제외한 다른 클라이언트들에게 메세지 전송.
-    this->_messageSender.multicast(join_message, all_sockets, socket_count, new_client_socket);
+    const std::string join_message = "[시스템] " + nickname + "님이 채팅방에 참여했습니다.";
+    this->enqueueForActiveClients(join_message, client_index);
 }
 
 void MultiServer::announceLeave(int client_index)
 {
-    std::string nickname = this->_clientManager.getClientNickname(client_index);
+    const std::string nickname = this->_clientManager.getClientNickname(client_index);
     // 클라이언트가 채팅방을 떠났다는 메세지 생성.
-    std::string leave_message = "[시스템] " + nickname + "님이 채팅방을 떠났습니다.";
-
-    SOCKET all_sockets[ClientManager::MAX_CLIENTS];
-    // 현재 채팅서버에 접속된 모든 클라이언트의 수.
-    int socket_count = this->_clientManager.getAllSockets(all_sockets, ClientManager::MAX_CLIENTS);
-
-    // 떠나는 클라이언트를 포함한 모든 클라이언트에게 메세지 전송.
-    this->_messageSender.broadcast(leave_message, all_sockets, socket_count);
+    const std::string leave_message = "[시스템] " + nickname + "님이 채팅방을 떠났습니다.";
+    this->enqueueForActiveClients(leave_message);
 }
 
 std::string MultiServer::makeWecomeMessage(const std::string& nickname, int connectedClientCount)

@@ -15,6 +15,7 @@
  */
 
 #include <WinSock2.h>
+#include <cstddef>
 #include <string>
 #include <deque>
 #include "ClientManager.h"
@@ -117,28 +118,29 @@ class MessageSender
 		bool unicast(const std::string& message, SOCKET target_socket);
 
 		/**
-		 * @fn void MessageSender::enqueueMessage(const std::string& message, std::deque<ClientManager::PendingSend>& send_queue) const
-		 * @brief 기존 송신 형식으로 만든 메시지를 대상 연결의 대기열 끝에 추가합니다.
-		 * @param[IN] message 개행 구분자를 붙이기 전의 메시지입니다.
+		 * @fn bool MessageSender::tryEnqueueMessage(const std::string& message, std::deque<ClientManager::PendingSend>& send_queue, std::size_t& queued_bytes) const
+		 * @brief 바이트 한도 안에서 메시지를 대기열에 추가합니다.
+		 * @param[IN] message 개행을 붙이기 전의 메시지입니다.
 		 * @param[IN, OUT] send_queue 대상 연결의 송신 대기열입니다.
-		 * @return 없음.
-		 * @note 대기열 항목이 송신 데이터를 소유하며, 송신 오프셋은 0부터 시작합니다.
+		 * @param[IN, OUT] queued_bytess 개행을 포함한 대기 메시지의 전체 바이트 수입니다.
+		 * @return 추가했으면 true, 한도를 초과하면 false를 반환합니다.
 		 */
-		void enqueueMessage(const std::string& message, std::deque<ClientManager::PendingSend>& send_queue) const;
+		bool tryEnqueueMessage(const std::string& message, std::deque<ClientManager::PendingSend>& send_queue, std::size_t& queued_bytes) const;
 
 		/**
-		 * @fn bool MessageSender::sendNextQueueMessage(SOCKET target_socket, std::deque<ClientManager::PendingSend>& send_queue)
-		 * @brief 송신 대기열의 첫 메시지를 아직 보내지 않은 위치부터 한 번 시도합니다.
-		 * @param target_socket 송신할 클라이언트의 논블로킹 소켓입니다.
-		 * @param send_queue 해당 소켓의 송신 대기열입니다.
-		 * @return 연결을 유지할 수 있으면 true를 반환합니다.
-		 * <br>송신을 계속할 수 없는 오류가 발생하면 false를 반환합니다.
-		 * @note 쓰기 준비를 확인한 뒤 호출합니다. WSAEWOULDBLOCK이면
-		 * <br>대기열과 오프셋을 유지하고 쓰기 가능 시점에 다시 시도합니다.
+		 * @fn bool MessageSender::sendNextQueueMessage(SOCKET target_socket, std::deque<ClientManager::PendingSend>& send_queue, std::size_t& queued_bytes)
+		 * @brief 대기열의 첫 메시지를 이어 보내고 완료된 항목의 바이트를 차감합니다.
+		 * @param[IN] target_socket 대상 클라이언트의 논블로킹 소켓입니다.
+		 * @param[IN, OUT] send_queue 대상 연결의 송신 대기열입니다.
+		 * @param[IN, OUT] queued_bytes 개행을 포함한 대기 메시지의 전체 바이트 수입니다.
+		 * @return 송신을 계속할 수 있으면 true, 연결 정리가 필요한 오류면 false를 반환합니다.
+		 * @note WSAEWOULDBLOCK이면 대기열, 송신 오프셋, 바이트 수를 유지합니다.
 		 */
-		bool sendNextQueueMessage(SOCKET target_socket, std::deque<ClientManager::PendingSend>& send_queue);
+		bool sendNextQueueMessage(SOCKET target_socket, std::deque<ClientManager::PendingSend>& send_queue, std::size_t& queued_bytes);
 
 	private:
+		static constexpr std::size_t MAX_QUEUED_SEND_BYTES = 256 * 1024;
+
 		/**
 		 * @fn std::string MessageSender::formatMessage(const std::string& message) const
 		 * @brief 주어진 메시지 끝에 개행 문자를 추가한 문자열을 반환합니다.
