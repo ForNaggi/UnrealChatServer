@@ -43,8 +43,13 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="IocpServer.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="SocketIniter.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="IocpServer.h" />
+    <ClInclude Include="SocketIniter.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

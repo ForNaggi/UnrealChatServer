@@ -1,4 +1,4 @@
-#include "SocketIniter.h"
+ï»¿#include "SocketIniter.h"
 
 #include <WinSock2.h>
 
@@ -28,7 +28,7 @@ int SocketIniter::init()
 
 	if (wsa_data.wVersion != REQUESTED_WINSOCK_VERSION)
 	{
-		// WSAStartup()Àº ¼º°øÇßÁö¸¸, ¹İÈ¯µÈ ¹öÀüÀÌ 2.2¿Í ´Ş¶ó Á¤¸®ÇÕ´Ï´Ù.
+		// WSAStartup()ì€ ì„±ê³µí–ˆì§€ë§Œ, ë°˜í™˜ëœ ë²„ì „ì´ 2.2ì™€ ë‹¬ë¼ ì •ë¦¬í•©ë‹ˆë‹¤.
 		WSACleanup();
 		return (WSAVERNOTSUPPORTED);
 	}

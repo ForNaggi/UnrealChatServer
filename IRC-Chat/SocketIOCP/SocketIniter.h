@@ -1,43 +1,43 @@
-#pragma
+ï»¿#pragma once
 
 class SocketIniter
 {
 public:
 	/**
 	 * @fn SocketIniter::SocketIniter()
-	 * @brief Winsock ÃÊ±âÈ­¸¦ ¸ÃÀ» °´Ã¼¸¦ »ı¼ºÇÕ´Ï´Ù.
-	 * @return ¾øÀ½.
+	 * @brief Winsock ì´ˆê¸°í™”ë¥¼ ë§¡ì„ ê°ì²´ë¥¼ ìƒì„±í•©ë‹ˆë‹¤.
+	 * @return ì—†ìŒ.
 	 */
 	SocketIniter() = default;
 
 	/**
 	 * @fn SocketIniter::~SocketIniter()
-	 * @brief ÀÌ °´Ã¼°¡ ÃÊ±âÈ­ÇÑ WinsockÀ» Á¤¸®ÇÏ´Ï´Ù.
-	 * @return ¾øÀ½.
-	 * @note ¸ğµç ¼ÒÄÏ°ú I/OÀÛ¾÷À» Á¤¸®ÇÑ µÚ ÀÌ °´Ã¼°¡ ¼Ò¸êÇØ¾ß ÇÕ´Ï´Ù.
+	 * @brief ì´ ê°ì²´ê°€ ì´ˆê¸°í™”í•œ Winsockì„ ì •ë¦¬í•˜ë‹ˆë‹¤.
+	 * @return ì—†ìŒ.
+	 * @note ëª¨ë“  ì†Œì¼“ê³¼ I/Oì‘ì—…ì„ ì •ë¦¬í•œ ë’¤ ì´ ê°ì²´ê°€ ì†Œë©¸í•´ì•¼ í•©ë‹ˆë‹¤.
 	 */
 	~SocketIniter();
 
 	/**
 	 * @fn SocketIniter::SocketIniter(const SocketIniter& other)
-	 * @brief Winsock Á¤¸® Ã¥ÀÓÀÌ Áßº¹µÇÁö ¾Êµµ·Ï º¹»ç »ı¼ºÀ» ±İÁöÇÕ´Ï´Ù.
-	 * @param[IN] other º¹»ç ¿øº¹ °´Ã¼ÀÔ´Ï´Ù.
-	 * @return ¾øÀ½.
+	 * @brief Winsock ì •ë¦¬ ì±…ì„ì´ ì¤‘ë³µë˜ì§€ ì•Šë„ë¡ ë³µì‚¬ ìƒì„±ì„ ê¸ˆì§€í•©ë‹ˆë‹¤.
+	 * @param[IN] other ë³µì‚¬ ì›ë³µ ê°ì²´ì…ë‹ˆë‹¤.
+	 * @return ì—†ìŒ.
 	 */
 	SocketIniter(const SocketIniter& other) = delete;
 
 	/**
-	 * @SocketIniter& SocketIniter::operator=(const SocketIniter& other)
-	 * @brief Winsock Á¤¸® Ã¥ÀÓÀÌ Áßº¹µÇÁö ¾Êµµ·Ï º¹»ç ´ëÀÔÀ» ±İÁöÇÕ´Ï´Ù.
-	 * @param[IN] other º¹»ç ¿øº» °´Ã¼ÀÔ´Ï´Ù.
-	 * @return ¾øÀ½.
+	 * @fn SocketIniter& SocketIniter::operator=(const SocketIniter& other)
+	 * @brief Winsock ì •ë¦¬ ì±…ì„ì´ ì¤‘ë³µë˜ì§€ ì•Šë„ë¡ ë³µì‚¬ ëŒ€ì…ì„ ê¸ˆì§€í•©ë‹ˆë‹¤.
+	 * @param[IN] other ë³µì‚¬ ì›ë³¸ ê°ì²´ì…ë‹ˆë‹¤.
+	 * @return ì—†ìŒ.
 	 */
 	SocketIniter& operator=(const SocketIniter& other) = delete;
 
 	/**
 	 * @fn int SocketIniter::init()
-	 * @brief Winsock 2.2¸¦ ÃÊ±âÈ­ÇÕ´Ï´Ù.
-	 * @return ¼º°øÇÏ¸é 0, ½ÇÆĞÇÏ¸é Winsock ¿À·ù ÄÚµå¸¦ ¹İÈ¯ÇÕ´Ï´Ù.
+	 * @brief Winsock 2.2ë¥¼ ì´ˆê¸°í™”í•©ë‹ˆë‹¤.
+	 * @return ì„±ê³µí•˜ë©´ 0, ì‹¤íŒ¨í•˜ë©´ Winsock ì˜¤ë¥˜ ì½”ë“œë¥¼ ë°˜í™˜í•©ë‹ˆë‹¤.
 	 */
 	int init();
 
