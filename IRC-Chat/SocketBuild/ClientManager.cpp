@@ -71,10 +71,11 @@ bool ClientManager::removeClient(int client_index)
         return (false);
     }
 
-    // 소켓 정리.
+    // 슬롯을 반환하기 전에 소켓을 닫고 이전 연결의 송수신 데이터를 비웁니다.
     closesocket(this->_clientSockets[client_index]);
     this->_clientSockets[client_index] = INVALID_SOCKET;
     this->_receiveBuffers[client_index].clear();
+    this->_sendQueues[client_index].clear();
     this->_connectedSocketCount = this->_connectedSocketCount - 1;
 
     // 삭제한 소켓의 인덱스를 재사용 큐에 추가.
@@ -104,6 +105,16 @@ std::string* ClientManager::getReceiveBuffer(int client_index)
 
     // 슬롯에 저장된 문자열의 주소를 반환해 호출자가 원본을 수정할 수 있게 합니다.
     return (&this->_receiveBuffers[client_index]);
+}
+
+std::deque<ClientManager::PendingSend>* ClientManager::getSendQueue(int client_index)
+{
+    if (this->getClientSocket(client_index) == INVALID_SOCKET)
+    {
+        return (nullptr);
+    }
+
+    return (&this->_sendQueues[client_index]);
 }
 
 int ClientManager::getConnectedClientCount() const

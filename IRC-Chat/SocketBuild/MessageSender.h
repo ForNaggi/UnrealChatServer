@@ -15,7 +15,10 @@
  */
 
 #include <WinSock2.h>
+#include <cstddef>
 #include <string>
+#include <deque>
+#include "ClientManager.h"
 
 /**
  * @class MessageSender
@@ -114,7 +117,30 @@ class MessageSender
 		 */
 		bool unicast(const std::string& message, SOCKET target_socket);
 
+		/**
+		 * @fn bool MessageSender::tryEnqueueMessage(const std::string& message, std::deque<ClientManager::PendingSend>& send_queue, std::size_t& queued_bytes) const
+		 * @brief 바이트 한도 안에서 메시지를 대기열에 추가합니다.
+		 * @param[IN] message 개행을 붙이기 전의 메시지입니다.
+		 * @param[IN, OUT] send_queue 대상 연결의 송신 대기열입니다.
+		 * @param[IN, OUT] queued_bytes 개행을 포함한 대기 메시지의 전체 바이트 수입니다.
+		 * @return 추가했으면 true, 한도를 초과하면 false를 반환합니다.
+		 */
+		bool tryEnqueueMessage(const std::string& message, std::deque<ClientManager::PendingSend>& send_queue, std::size_t& queued_bytes) const;
+
+		/**
+		 * @fn bool MessageSender::sendNextQueueMessage(SOCKET target_socket, std::deque<ClientManager::PendingSend>& send_queue, std::size_t& queued_bytes)
+		 * @brief 대기열의 첫 메시지를 이어 보내고 완료된 항목의 바이트를 차감합니다.
+		 * @param[IN] target_socket 대상 클라이언트의 논블로킹 소켓입니다.
+		 * @param[IN, OUT] send_queue 대상 연결의 송신 대기열입니다.
+		 * @param[IN, OUT] queued_bytes 개행을 포함한 대기 메시지의 전체 바이트 수입니다.
+		 * @return 송신을 계속할 수 있으면 true, 연결 정리가 필요한 오류면 false를 반환합니다.
+		 * @note WSAEWOULDBLOCK이면 대기열, 송신 오프셋, 바이트 수를 유지합니다.
+		 */
+		bool sendNextQueueMessage(SOCKET target_socket, std::deque<ClientManager::PendingSend>& send_queue, std::size_t& queued_bytes);
+
 	private:
+		static constexpr std::size_t MAX_QUEUED_SEND_BYTES = 256 * 1024;
+
 		/**
 		 * @fn std::string MessageSender::formatMessage(const std::string& message) const
 		 * @brief 주어진 메시지 끝에 개행 문자를 추가한 문자열을 반환합니다.

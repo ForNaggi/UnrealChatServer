@@ -12,6 +12,7 @@
  * <br>서버 시작/정지와 메인 루프 제어 기능을 제공합니다.
  */
 
+#include <array>
 #include "TCPSocket.h"
 #include "ClientManager.h"
 #include "SelectManager.h"
@@ -128,6 +129,12 @@ private:
     TCPSocket _tcpSocket;
     /// 연결된 클라이언트 소켓들과 별칭을 관리하는 객체.
     ClientManager _clientManager;
+    /// 슬롯별로 송신 대기열을 비운 뒤 연결을 닫을지 기록합니다.
+    std::array<bool, ClientManager::MAX_CLIENTS> _closeAfterSend{};
+    /// 슬롯별 송신 대기열에 보관된 문자열의 전체 바이트 수입니다.
+    std::array<std::size_t, ClientManager::MAX_CLIENTS> _queuedSendBytes{};
+    /// 송신 대기열 한도를 초과해 연결을 정리할 슬롯을 기록합니다.
+    std::array<bool, ClientManager::MAX_CLIENTS> _sendQueueOverflowed{};
     /// fd_set 구성 및 select() 호출하는 객체.
     SelectManager _selectManager;
     /// 서버에서 클라이언트들에게 메시지를 보내는 객체.
@@ -139,7 +146,7 @@ private:
     /**
      * @fn bool MultiServer::handleNewConnection()
      * @brief 새로운 클라이언트 연결을 수락하여 ClientManager에 등록합니다.
-     * @return bool : 새로운 클라이언트를 성공적으로 추가했으면 true, accept 실패 또는 최대 클라이언트 초과 시 false.
+     * @return bool : 클라이언트 등록과 논블로킹 설정에 성공하면 true, 실패하면 false.
      *
      * @details
      * 메인 루프 내부에서 새로운 연결 발생이 감지되었을 때 호출됩니다.
@@ -149,23 +156,64 @@ private:
     bool handleNewConnection();
 
     /**
+     * @fn void MultiServer::registerClientSockets()
+     * @brief 연결된 클라이언트를 이번 select() 호출의 감시 집합에 등록합니다.
+     * @return 없음.
+     * @note 송신 대기열 한도를 초과한 슬롯은 읽기와 쓰기 감시에서 제외합니다.
+     * 종료 대기 중인 슬롯은 읽기 감시에서 제외합니다. 쓰기는 송신 대기열에 데이터가 있을 때만 감시합니다.
+     */
+    void registerClientSockets();
+
+    /**
+     * @fn bool MultiServer::handleClientEvents(int client_index)
+     * @brief 클라이언트의 읽기 및 쓰기 준비 결과를 처리합니다.
+     * @param[IN] client_index 처리할 클라이언트 슬롯 인덱스입니다.
+     * @return 연결을 유지하면 true, 서버 루프에서 슬롯을 정리해야 하면 false를 반환합니다.
+     * @note select()가 성공한 뒤 연결된 슬롯에 대해 호출합니다. 읽기 전과 쓰기 전에 송신 대기열 한도 초과 여부를 검사합니다.
+     */
+    bool handleClientEvents(int client_index);
+
+    /**
      * @fn bool MultiServer::handleClientMessage(int client_index)
-     * @brief 지정된 인덱스의 클라이언트로부터 들어온 메시지를 처리합니다.
-     * @param[IN] int client_index : ClientManager에서 관리하는 클라이언트의 인덱스.
-     * @return bool : 클라이언트 메시지를 성공적으로 처리한 경우 true를 반환하고, 연결 종료가 필요하면 false를 반환합니다 (예: "quit").
+     * @brief 클라이언트에서 데이터를 읽고 수신 버퍼에 쌓인 완성된 줄을 순서대로 처리합니다.
+     * @param[IN] client_index 읽을 클라이언트의 슬롯 인덱스입니다.
+     * @return 연결을 유지하거나 송신 대기열을 비우기 위해 종료를 보류하면 true, 즉시 정리가 필요하면 false를 반환합니다.
      *
      * @details
-     * 메인 루프에서 클라이언트 소켓에 읽기 이벤트가 발생하면 호출됩니다.
-     * <br>MessageReceiver를 사용하여 해당 클라이언트의 메시지를 받아옵니다.
-     * <br>클라이언트가 quit 명령을 보내거나 연결이 끊어진 경우 적절히 처리합니다.
-     * <br>외에 정상적인 메세지는 MessageSender를 통해 다른 클라이언트들에게 메시지를 전달합니다.
-     * <br>함수가 false를 반환하면 해당 클라이언트를 제거해야 함을 의미합니다.
+     * 정상적인 `quit`은 퇴장 알림을 대기열에 추가한 뒤 종료 대기 상태로 전환합니다.
+     * 채팅 방송 중 발신 슬롯의 송신 대기열이 한도를 초과하면 수신 버퍼의 남은 줄을 처리하지 않고 false를 반환합니다.
      */
     bool handleClientMessage(int client_index);
 
     /**
+     * @fn void MultiServer::enqueueForClient(int client_index, const std::string& message)
+     * @brief 슬롯의 송신 대기열에 메시지를 추가하고, 한도 초과 시 슬롯을 정리 대상으로 표시합니다.
+     * @param[IN] client_index 송신 대상 슬롯의 인덱스입니다.
+     * @param[IN] message 송신 대기열에 추가할 메시지입니다.
+     * @return 없음.
+     */
+    void enqueueForClient(int client_index, const std::string& message);
+
+    /**
+     * @fn void MultiServer::closeClient(int client_index)
+     * @brief 연결을 닫고 슬롯의 송신 대기 상태를 초기화합니다.
+     * @param[IN] client_index 현재 연결된 클라이언트의 슬롯 인덱스입니다.
+     * @return 없음.
+     * @note 이미 퇴장 알림을 보낸 슬롯에는 중복 알림을 보내지 않습니다.
+     */
+    void closeClient(int client_index);
+
+    /**
+     * @fn void MultiServer::closeOverflowedClients()
+     * @brief 송신 대기열 한도를 초과한 모든 연결을 정리합니다.
+     * @return 없음.
+     * @note select() 감시 집합을 구성하기 전에 호출합니다.
+     */
+    void closeOverflowedClients();
+
+    /**
      * @fn void MultiServer::broadcastChatMessage(int client_index, const std::string& line)
-     * @brief 완성된 채팅 한 줄에 발신자 닉네임을 붙여 모든 클라이언트에게 전송합니다.
+     * @brief 완성된 채팅 한 줄에 발신자 닉네임을 붙여 모든 접속자의 대기열에 추가합니다.
      * @param[IN] client_index 채팅을 보낸 클라이언트의 슬롯 인덱스입니다.
      * @param[IN] line 줄바꿈을 제거한 채팅 내용입니다.
      * @return 없음.
@@ -173,14 +221,19 @@ private:
     void broadcastChatMessage(int client_index, const std::string& line);
 
     /**
-     * @fn void MultiServer::sendWelcomeMessage(int client_index)
-     * @brief 새로 연결된 클라이언트에게 환영 메시지를 보냅니다.
-     * @param[IN] int client_index : ClientManager에서 할당한 새 클라이언트의 인덱스.
+     * @fn void MultiServer::enqueueForActiveClients(const std::string& message, int excluded_index)
+     * @brief 접속 중이며 종료 대기 상태가 아닌 연결의 송신 대기열에 메시지를 추가합니다.
+     * @param[IN] message 송신 대기열에 추가할 메시지입니다.
+     * @param[IN] excluded_index 제외할 슬롯 인덱스입니다. -1이면 별도로 제외할 슬롯이 없습니다.
      * @return 없음.
-     *
-     * @details
-     * 새로 연결된 클라이언트의 닉네임과 현재 접속 중인 클라이언트 수를 포함한 
-     * <br>환영 메시지를 생성하여 해당 클라이언트에게 전송합니다.
+     */
+    void enqueueForActiveClients(const std::string& message, int excluded_index = -1);
+
+     /**
+     * @fn void MultiServer::sendWelcomeMessage(int client_index)
+     * @brief 신규 클라이언트의 송신 대기열에 환영 메시지를 추가합니다.
+     * @param[IN] client_index 신규 클라이언트의 슬롯 인덱스입니다.
+     * @return 없음.
      */
     void sendWelcomeMessage(int client_index);
 

@@ -9,6 +9,9 @@
 
 #include "MessageSender.h"
 #include "DebugHelper.h"
+#include <algorithm>
+#include <climits>
+#include <cstddef>
 
 const char* MessageSender::NEW_LINE = "\r\n";
 
@@ -123,6 +126,68 @@ bool MessageSender::unicast(const std::string& message, SOCKET target_socket)
 
     std::string formatted_message = this->formatMessage(message);
     return (sendMessage(formatted_message, target_socket));
+}
+
+bool MessageSender::tryEnqueueMessage(const std::string& message, std::deque<ClientManager::PendingSend>& send_queue, std::size_t& queued_bytes) const
+{
+    std::string formatted_message = this->formatMessage(message);
+    if (formatted_message.size() > MAX_QUEUED_SEND_BYTES - queued_bytes)
+    {
+        return (false);
+    }
+
+    send_queue.push_back(ClientManager::PendingSend{ std::move(formatted_message), 0 });
+    queued_bytes += send_queue.back()._message.size();
+    return (true);
+}
+
+bool MessageSender::sendNextQueueMessage(SOCKET target_socket, std::deque<ClientManager::PendingSend>& send_queue, std::size_t& queued_bytes)
+{
+    if (send_queue.empty())
+    {
+        return (true);
+    }
+
+    ClientManager::PendingSend& pending_send = send_queue.front();
+    if (pending_send._offset == pending_send._message.size())
+    {
+        // 메세지 문자열이 대기열에서 제거될 때 보관 바이트를 차감합니다.
+        queued_bytes -= pending_send._message.size();
+        send_queue.pop_front();
+        return (true);
+    }
+
+    // Winsock의 send()는 길이를 int로 받으므로 한 번에 넘기는 크기를 제한합니다.
+    const std::size_t remaining_bytes = pending_send._message.size() - pending_send._offset;
+    const int send_length = static_cast<int>((std::min)(remaining_bytes, static_cast<std::size_t>(INT_MAX)));
+
+    const int send_result = send(
+        target_socket,
+        pending_send._message.data() + pending_send._offset,
+        send_length,
+        0
+    );
+
+    if (send_result == SOCKET_ERROR)
+    {
+        return (WSAGetLastError() == WSAEWOULDBLOCK);
+    }
+
+    if (send_result == 0)
+    {
+        return (false);
+    }
+
+    // Winsock이 받아들인 바이트만큼만 이동해 다음 호출에서 이어 보냅니다.
+    pending_send._offset += static_cast<std::size_t>(send_result);
+    if (pending_send._offset == pending_send._message.size())
+    {
+        // 항목을 제거할 떄 CRLF를 포함한 전체 보관 바이트를 차감합니다.
+        queued_bytes -= pending_send._message.size();
+        send_queue.pop_front();
+    }
+
+    return (true);
 }
 
 std::string MessageSender::formatMessage(const std::string& message) const
