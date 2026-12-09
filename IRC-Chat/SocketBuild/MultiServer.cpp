@@ -63,6 +63,9 @@ MultiServer::Result MultiServer::runServerLoop()
 
     while (this->_isRunning)
     {
+        // 이전 회차에서 송신 대기열 한도를 초과한 연결을 정리합니다.
+        this->closeOverflowedClients();
+
         // SelectManager를 사용해 fd_set 설정
         this->_selectManager.setupFdSet();
 
@@ -114,16 +117,7 @@ MultiServer::Result MultiServer::runServerLoop()
 
             if (this->handleClientEvents(i) == false)
             {
-                if (this->_closeAfterSend[i] == false)
-                {
-                    // 즉시 닫을 연결을 제외하고 다른 클라이언트에게 퇴장을 알립니다.
-                    this->_closeAfterSend[i] = true;
-                    this->announceLeave(i);
-                }
-
-                // 클라이언트 연결 종료
-                this->_clientManager.removeClient(i);
-                this->_closeAfterSend[i] = false;
+                this->closeClient(i);
             }
         }
     }
@@ -191,7 +185,7 @@ void MultiServer::registerClientSockets()
     for (int i = 0; i < ClientManager::MAX_CLIENTS; ++i)
     {
         const SOCKET client_socket = this->_clientManager.getClientSocket(i);
-        if (client_socket == INVALID_SOCKET)
+        if (client_socket == INVALID_SOCKET || this->_sendQueueOverflowed[i])
         {
             continue;
         }
@@ -212,10 +206,22 @@ void MultiServer::registerClientSockets()
 
 bool MultiServer::handleClientEvents(int client_index)
 {
+    // 다른 슬롯의 방송에서 이미 한도를 초과했으면 연결을 정리합니다.
+    if (this->_sendQueueOverflowed[client_index])
+    {
+        return (false);
+    }
+
     SOCKET client_socket = this->_clientManager.getClientSocket(client_index);
     if (this->_closeAfterSend[client_index] == false
         && this->_selectManager.isSocketReady(client_socket)
         && this->handleClientMessage(client_index) == false)
+    {
+        return (false);
+    }
+
+    // 읽기 처리 중 한도를 초과했으면 쓰기 전에 연결을 정리합니다.
+    if (this->_sendQueueOverflowed[client_index])
     {
         return (false);
     }
@@ -227,7 +233,8 @@ bool MultiServer::handleClientEvents(int client_index)
     }
 
     if (this->_selectManager.isSocketWriteReady(client_socket)
-        && this->_messageSender.sendNextQueueMessage(client_socket, *send_queue) == false)
+        && this->_messageSender.sendNextQueueMessage
+        (client_socket, *send_queue, this->_queuedSendBytes[client_index]) == false)
     {
         return (false);
     }
@@ -273,6 +280,12 @@ bool MultiServer::handleClientMessage(int client_index)
         }
 
         this->broadcastChatMessage(client_index, line);
+
+        // 발신자의 대기열이 한도를 초과하면 남은 줄 처리를 중단합니다.
+        if (this->_sendQueueOverflowed[client_index])
+        {
+            return (false);
+        }
     }
 
     return (receive_buffer->size() <= MAX_PENDING_RECEIVE_BYTES);
@@ -292,7 +305,7 @@ void MultiServer::enqueueForClient(int client_index, const std::string& message)
     }
 
     if (this->_messageSender.tryEnqueueMessage(
-        message, *send_queue, this->_queueeSendBytes[client_index]) == false)
+        message, *send_queue, this->_queuedSendBytes[client_index]) == false)
     {
         // 방송 순회 중에는 소켓을 닫지 않고 서버 루프에서 정리합니다.
         this->_sendQueueOverflowed[client_index] = true;

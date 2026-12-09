@@ -159,31 +159,29 @@ private:
      * @fn void MultiServer::registerClientSockets()
      * @brief 연결된 클라이언트를 이번 select() 호출의 감시 집합에 등록합니다.
      * @return 없음.
-     * @note 종료 대기 중인 슬롯은 읽기 감시에서 제외합니다. 쓰기는 송신 대기열에 데이터가 있는 슬롯만 감시합니다.
+     * @note 송신 대기열 한도를 초과한 슬롯은 읽기와 쓰기 감시에서 제외합니다.
+     * 종료 대기 중인 슬롯은 읽기 감시에서 제외합니다. 쓰기는 송신 대기열에 데이터가 있을 때만 감시합니다.
      */
     void registerClientSockets();
 
     /**
      * @fn bool MultiServer::handleClientEvents(int client_index)
      * @brief 클라이언트의 읽기 및 쓰기 준비 결과를 처리합니다.
-     * @param client_index 처리할 클라이언트 슬롯 인덱스입니다.
-     * @return 연결을 유지하면 true, 연결을 종료해야 하면 false를 반환합니다.
-     * @note select()가 성공한 뒤 연결된 슬롯에 대해 호출합니다.
+     * @param[IN] client_index 처리할 클라이언트 슬롯 인덱스입니다.
+     * @return 연결을 유지하면 true, 서버 루프에서 슬롯을 정리해야 하면 false를 반환합니다.
+     * @note select()가 성공한 뒤 연결된 슬롯에 대해 호출합니다. 읽기 전과 쓰기 전에 송신 대기열 한도 초과 여부를 검사합니다.
      */
     bool handleClientEvents(int client_index);
 
     /**
      * @fn bool MultiServer::handleClientMessage(int client_index)
-     * @brief 지정된 인덱스의 클라이언트로부터 들어온 메시지를 처리합니다.
-     * @param[IN] int client_index : ClientManager에서 관리하는 클라이언트의 인덱스.
-     * @return bool : 클라이언트 메시지를 성공적으로 처리한 경우 true를 반환하고, 연결 종료가 필요하면 false를 반환합니다 (예: "quit").
+     * @brief 클라이언트에서 데이터를 읽고 수신 버퍼에 쌓인 완성된 줄을 순서대로 처리합니다.
+     * @param[IN] client_index 읽을 클라이언트의 슬롯 인덱스입니다.
+     * @return 연결을 유지하거나 송신 대기열을 비우기 위해 종료를 보류하면 true, 즉시 정리가 필요하면 false를 반환합니다.
      *
      * @details
-     * 메인 루프에서 클라이언트 소켓에 읽기 이벤트가 발생하면 호출됩니다.
-     * <br>MessageReceiver를 사용하여 해당 클라이언트의 메시지를 받아옵니다.
-     * <br>클라이언트가 quit 명령을 보내거나 연결이 끊어진 경우 적절히 처리합니다.
-     * <br>외에 정상적인 메세지는 MessageSender를 통해 다른 클라이언트들에게 메시지를 전달합니다.
-     * <br>함수가 false를 반환하면 해당 클라이언트를 제거해야 함을 의미합니다.
+     * 정상적인 `quit`은 퇴장 알림을 대기열에 추가한 뒤 종료 대기 상태로 전환합니다.
+     * 채팅 방송 중 발신 슬롯의 송신 대기열이 한도를 초과하면 수신 버퍼의 남은 줄을 처리하지 않고 false를 반환합니다.
      */
     bool handleClientMessage(int client_index);
 
